@@ -35,7 +35,14 @@ body { font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; background
 /* Main */
 .main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 5rem; }
 .view { display: none; }
-.view.active { display: block; }
+.view.active { display: block; animation: viewIn .28s cubic-bezier(.22,1,.36,1) both; }
+@keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.view.active .stat-card, .view.active .workout-card { animation: cardIn .4s cubic-bezier(.22,1,.36,1) both; }
+.view.active .stat-card:nth-child(2), .view.active .workout-card:nth-child(2) { animation-delay: .05s; }
+.view.active .stat-card:nth-child(3), .view.active .workout-card:nth-child(3) { animation-delay: .10s; }
+.view.active .stat-card:nth-child(4), .view.active .workout-card:nth-child(4) { animation-delay: .15s; }
+.view.active .workout-card:nth-child(n+5) { animation-delay: .20s; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 .page-title { margin-bottom: 1.5rem; }
 .page-title h1 { font-size: 1.6rem; font-weight: 700; }
 .subtitle { color: var(--text-muted); margin-top: .2rem; font-size: .9rem; }
@@ -218,8 +225,12 @@ body { font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; background
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: var(--bg-card); border: 1px solid var(--border); color: var(--text); padding: .65rem 1.25rem; border-radius: 30px; font-size: .88rem; font-weight: 600; z-index: 999; box-shadow: var(--shadow); opacity: 0; transition: opacity .3s; pointer-events: none; }
-.toast.show { opacity: 1; }
+.toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: var(--bg-card); border: 1px solid var(--border); color: var(--text); padding: .65rem 1.25rem; border-radius: 30px; font-size: .88rem; font-weight: 600; z-index: 999; box-shadow: var(--shadow); opacity: 0; transform: translate(-50%, 16px) scale(.96); transition: opacity .25s ease, transform .35s cubic-bezier(.34,1.56,.64,1); pointer-events: none; }
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+@media (prefers-reduced-motion: reduce) {
+  .view.active, .view.active .stat-card, .view.active .workout-card { animation: none; }
+  .toast { transition: opacity .2s; transform: translateX(-50%); }
+}
 
 .sync-loading { display: flex; align-items: center; gap: .5rem; color: var(--text-muted); font-size: .85rem; padding: .75rem 0; }
 </style>
@@ -724,13 +735,13 @@ function showView(name) {
 function renderDashboard() {
   const workouts = getWorkouts();
   const now = new Date();
-  document.getElementById('stat-total').textContent = workouts.length;
+  countUp('stat-total', workouts.length);
   const weekStart = new Date(now);
   weekStart.setDate(now.getDate() - now.getDay() + (now.getDay() === 0 ? -6 : 1));
   weekStart.setHours(0,0,0,0);
-  document.getElementById('stat-week').textContent = workouts.filter(w => new Date(w.date) >= weekStart).length;
-  document.getElementById('stat-streak').textContent = calcStreak(workouts);
-  document.getElementById('stat-time').textContent = workouts.reduce((s, w) => s + (parseInt(w.duration)||0), 0);
+  countUp('stat-week', workouts.filter(w => new Date(w.date) >= weekStart).length);
+  countUp('stat-streak', calcStreak(workouts));
+  countUp('stat-time', workouts.reduce((s, w) => s + (parseInt(w.duration)||0), 0));
   Object.keys(CATEGORIES).forEach(cat => {
     const el = document.getElementById('cat-count-' + cat);
     if (el) el.textContent = workouts.filter(w => w.category === cat).length;
@@ -740,6 +751,21 @@ function renderDashboard() {
   container.innerHTML = recent.length
     ? recent.map(w => workoutCardHTML(w)).join('')
     : `<div class="empty-state"><span class="empty-icon">🏁</span><p>Aún no hay entrenamientos. ¡Empieza el primero!</p><button class="btn btn-primary" onclick="showView('add')">Añadir Entrenamiento</button></div>`;
+}
+/* Animate a number from its current value to `to` (ease-out cubic, 700 ms). */
+function countUp(id, to) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const from = parseInt(el.textContent) || 0;
+  cancelAnimationFrame(el._raf);
+  if (from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = to; return; }
+  const t0 = performance.now(), dur = 700;
+  const step = now => {
+    const p = Math.min((now - t0) / dur, 1);
+    el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
 }
 function calcStreak(workouts) {
   if (!workouts.length) return 0;
